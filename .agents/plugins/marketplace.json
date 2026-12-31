@@ -21,7 +21,8 @@
           "CODEX"
         ]
       },
-      "category": "Developer Tools"
+      "category": "Developer Tools",
+      "version": "0.15.51"
     }
   ]
 }
