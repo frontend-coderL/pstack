@@ -23,16 +23,16 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - name: Merge backnotprop/pstack into main
+      - name: Sync upstream and Codex marketplace version
         shell: bash
         run: |
           set -euo pipefail
           git fetch --no-tags https://github.com/backnotprop/pstack.git refs/heads/main
           upstream=$(git rev-parse FETCH_HEAD)
-          if git merge-base --is-ancestor "$upstream" HEAD; then
-            echo "Already up to date with $upstream"
-            exit 0
-          fi
+          version=$(git show "$upstream:plugin.json" | jq -er '
+            select(.name == "pstack") | .version | strings |
+            select(test("\\A[0-9A-Za-z][0-9A-Za-z.+_-]*\\z"))
+          ') || { echo "::error::Missing or invalid upstream pstack version"; exit 1; }
 
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -42,7 +42,8 @@ jobs:
           fi
 
           # Keep the fork's catalog and automation even when Git merges them cleanly.
-          owned=(.agents/plugins/marketplace.json .github/workflows)
+          catalog=.agents/plugins/marketplace.json
+          owned=("$catalog" .github/workflows)
           git restore --source=HEAD --staged --worktree -- "${owned[@]}"
           git diff --cached --exit-code -- "${owned[@]}"
           if [[ -n "$(git ls-files -u)" ]]; then
@@ -51,5 +52,23 @@ jobs:
             exit 1
           fi
 
-          git commit -m "同步 backnotprop/pstack 上游更新（${upstream:0:12}）"
+          # Also backfill the version when the upstream commit is already merged.
+          current=$(jq -er '
+            [.plugins[] | select(.name == "pstack")] |
+            if length == 1 then .[0].version // ""
+            else error("Expected exactly one pstack marketplace entry") end
+          ' "$catalog")
+          if [[ "$current" != "$version" ]]; then
+            updated=$(jq --arg version "$version" '
+              (.plugins[] | select(.name == "pstack")).version = $version
+            ' "$catalog")
+            printf '%s\n' "$updated" > "$catalog"
+            git add -- "$catalog"
+          fi
+
+          if git diff --cached --quiet && ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+            echo "Already up to date with $upstream (pstack $version)"
+            exit 0
+          fi
+          git commit -m "同步 backnotprop/pstack 和市场版本 $version（${upstream:0:12}）"
           git push origin HEAD:refs/heads/main
