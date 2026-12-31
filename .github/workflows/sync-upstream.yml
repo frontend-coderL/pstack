@@ -1,0 +1,55 @@
+name: Sync pstack upstream
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-pstack-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'frontend-coderL/pstack' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Merge backnotprop/pstack into main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/backnotprop/pstack.git refs/heads/main
+          upstream=$(git rev-parse FETCH_HEAD)
+          if git merge-base --is-ancestor "$upstream" HEAD; then
+            echo "Already up to date with $upstream"
+            exit 0
+          fi
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git merge --no-ff --no-commit "$upstream"; then
+            git rev-parse --verify MERGE_HEAD >/dev/null
+            [[ -n "$(git ls-files -u)" ]] || exit 1
+          fi
+
+          # Keep the fork's catalog and automation even when Git merges them cleanly.
+          owned=(.agents/plugins/marketplace.json .github/workflows)
+          git restore --source=HEAD --staged --worktree -- "${owned[@]}"
+          git diff --cached --exit-code -- "${owned[@]}"
+          if [[ -n "$(git ls-files -u)" ]]; then
+            echo "::error::Upstream changes conflict with local edits. Resolve them on main."
+            git diff --name-only --diff-filter=U
+            exit 1
+          fi
+
+          git commit -m "同步 backnotprop/pstack 上游更新（${upstream:0:12}）"
+          git push origin HEAD:refs/heads/main
