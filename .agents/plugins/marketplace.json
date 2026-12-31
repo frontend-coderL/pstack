@@ -1,0 +1,27 @@
+{
+  "name": "backnotprop",
+  "interface": {
+    "displayName": "backnotprop"
+  },
+  "plugins": [
+    {
+      "name": "pstack",
+      "description": "pstack skills from backnotprop/pstack",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/backnotprop/pstack.git",
+        "path": "./skills",
+        "ref": "main"
+      },
+      "skills": "./.",
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL",
+        "products": [
+          "CODEX"
+        ]
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}
